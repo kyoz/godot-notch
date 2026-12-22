@@ -2,44 +2,38 @@ package vn.kyoz.godot.notch;
 
 import android.app.Activity;
 import android.content.Context;
-import android.content.res.Configuration;
-import android.view.Surface;
+import android.graphics.Insets;
+import android.hardware.SensorManager;
 import android.os.Build;
 import android.util.Log;
 import android.view.DisplayCutout;
-import android.view.WindowInsets;
-import android.view.View;
-import android.view.WindowManager;
-import android.view.Display;
-import android.hardware.SensorManager;
 import android.view.OrientationEventListener;
-import android.graphics.Insets;
+import android.view.Surface;
+import android.view.WindowInsets;
+import android.view.WindowManager;
+
 import androidx.annotation.NonNull;
 
+import org.godotengine.godot.Dictionary;
 import org.godotengine.godot.Godot;
 import org.godotengine.godot.plugin.GodotPlugin;
-import org.godotengine.godot.plugin.UsedByGodot;
-import org.godotengine.godot.Dictionary;
 import org.godotengine.godot.plugin.SignalInfo;
-import androidx.collection.ArraySet;
+import org.godotengine.godot.plugin.UsedByGodot;
+
+import java.util.HashSet;
 import java.util.Set;
 
 public class Notch extends GodotPlugin {
     private static final String TAG = "GodotNotch";
-    private Activity activity;
-    private Context context;
-
     private static final String ORIENTATION_CHANGED_SIGNAL = "screen_orientation_changed";
 
-    private OrientationEventListener mOrientationEventListener;
+    private OrientationEventListener orientationListener;
     private int lastRotation = -1;
 
     public Notch(Godot godot) {
         super(godot);
-        activity = getActivity();
-        context = activity.getApplicationContext();
-        Log.i(TAG, "GodotNotch Plugin Initialized Successfully.");
         startRotationListener();
+        Log.i(TAG, "GodotNotch Plugin Initialized Successfully.");
     }
 
     @NonNull
@@ -51,66 +45,80 @@ public class Notch extends GodotPlugin {
     @NonNull
     @Override
     public Set<SignalInfo> getPluginSignals() {
-        Set<SignalInfo> signals = new ArraySet<>();
+        Set<SignalInfo> signals = new HashSet<>();
         signals.add(new SignalInfo(ORIENTATION_CHANGED_SIGNAL, String.class));
         return signals;
     }
 
     @Override
+    public void onMainResume() {
+        super.onMainResume();
+
+        if (orientationListener != null && orientationListener.canDetectOrientation()) {
+            orientationListener.enable();
+        }
+    }
+
+    // Don't keep the sensor running (and use the battery) while the game is in the background
+    @Override
+    public void onMainPause() {
+        super.onMainPause();
+
+        if (orientationListener != null) {
+            orientationListener.disable();
+        }
+    }
+
+    @Override
     public void onMainDestroy() {
-        if (mOrientationEventListener != null) {
-            mOrientationEventListener.disable();
-            mOrientationEventListener = null;
-            Log.i(TAG, "Rotation Listener stopped.");
+        super.onMainDestroy();
+
+        if (orientationListener != null) {
+            orientationListener.disable();
+            orientationListener = null;
         }
     }
 
     private void startRotationListener() {
-        if (mOrientationEventListener != null) {
-            mOrientationEventListener.disable();
+        Activity activity = getActivity();
+        if (activity == null) {
+            return;
         }
 
-        final WindowManager windowManager = (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
-        if (windowManager == null) return;
+        lastRotation = getRotation();
 
-        mOrientationEventListener = new OrientationEventListener(context, SensorManager.SENSOR_DELAY_NORMAL) {
+        orientationListener = new OrientationEventListener(activity.getApplicationContext(), SensorManager.SENSOR_DELAY_NORMAL) {
             @Override
             public void onOrientationChanged(int orientation) {
-                if (activity == null) return;
+                int rotation = getRotation();
 
-                Display display = windowManager.getDefaultDisplay();
-                final int newRotation = display.getRotation();
-
-                if (newRotation != Notch.this.lastRotation) {
-                    final String newOrientationString = get_current_orientation_string_by_rotation(newRotation);
-                    
-                    activity.runOnUiThread(new Runnable() {
-                        @Override
-                        public void run() {
-                            emitSignal(ORIENTATION_CHANGED_SIGNAL, newOrientationString);
-                        }
-                    });
-
-                    Notch.this.lastRotation = newRotation;
+                if (rotation == -1 || rotation == lastRotation) {
+                    return;
                 }
+
+                lastRotation = rotation;
+                emitSignal(ORIENTATION_CHANGED_SIGNAL, getOrientationString(rotation));
             }
         };
 
-        if (mOrientationEventListener.canDetectOrientation()) {
-            mOrientationEventListener.enable();
-            lastRotation = windowManager.getDefaultDisplay().getRotation();
+        if (orientationListener.canDetectOrientation()) {
+            orientationListener.enable();
         }
     }
 
-    @UsedByGodot
-    public String get_current_orientation_string() {
-        final WindowManager windowManager = (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
-        if (windowManager == null) return "Unknown";
-        int rotation = windowManager.getDefaultDisplay().getRotation();
-        return get_current_orientation_string_by_rotation(rotation);
+    // Returns -1 if it's not available
+    @SuppressWarnings("deprecation")
+    private int getRotation() {
+        Activity activity = getActivity();
+        if (activity == null) {
+            return -1;
+        }
+
+        WindowManager windowManager = (WindowManager) activity.getSystemService(Context.WINDOW_SERVICE);
+        return windowManager != null ? windowManager.getDefaultDisplay().getRotation() : -1;
     }
 
-    private String get_current_orientation_string_by_rotation(int rotation) {
+    private static String getOrientationString(int rotation) {
         switch (rotation) {
             case Surface.ROTATION_0: return "Portrait";
             case Surface.ROTATION_90: return "Landscape";
@@ -121,34 +129,47 @@ public class Notch extends GodotPlugin {
     }
 
     @UsedByGodot
+    public String get_current_orientation_string() {
+        return getOrientationString(getRotation());
+    }
+
+    @UsedByGodot
     public Dictionary get_safe_insets() {
-        Dictionary safe_insets = new Dictionary();
-        safe_insets.put("top", 0);
-        safe_insets.put("bottom", 0);
-        safe_insets.put("left", 0);
-        safe_insets.put("right", 0);
+        int[] insets = getInsets();
 
-        if (activity == null) return safe_insets;
+        Dictionary result = new Dictionary();
+        result.put("top", insets[0]);
+        result.put("bottom", insets[1]);
+        result.put("left", insets[2]);
+        result.put("right", insets[3]);
+        return result;
+    }
 
-        View decorView = activity.getWindow().getDecorView();
-        WindowInsets insets = decorView.getRootWindowInsets();
-        if (insets == null) return safe_insets;
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            Insets cutoutInsets = insets.getInsets(WindowInsets.Type.displayCutout());
-            safe_insets.put("top", cutoutInsets.top);
-            safe_insets.put("bottom", cutoutInsets.bottom);
-            safe_insets.put("left", cutoutInsets.left);
-            safe_insets.put("right", cutoutInsets.right);
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            DisplayCutout cutout = insets.getDisplayCutout();
-            if (cutout != null) {
-                safe_insets.put("top", cutout.getSafeInsetTop());
-                safe_insets.put("bottom", cutout.getSafeInsetBottom());
-                safe_insets.put("left", cutout.getSafeInsetLeft());
-                safe_insets.put("right", cutout.getSafeInsetRight());
-            }
+    // Returns {top, bottom, left, right}
+    private int[] getInsets() {
+        // Display cutouts only exist on Android 9+
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+            return new int[4];
         }
-        return safe_insets;
+
+        Activity activity = getActivity();
+        WindowInsets insets = activity != null ? activity.getWindow().getDecorView().getRootWindowInsets() : null;
+        if (insets == null) {
+            return new int[4];
+        }
+
+        // WindowInsets.getInsets() was added in Android 11, it crashes on Android 10
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Insets cutout = insets.getInsets(WindowInsets.Type.displayCutout());
+            return new int[]{cutout.top, cutout.bottom, cutout.left, cutout.right};
+        }
+
+        DisplayCutout cutout = insets.getDisplayCutout();
+        if (cutout == null) {
+            return new int[4];
+        }
+
+        return new int[]{cutout.getSafeInsetTop(), cutout.getSafeInsetBottom(),
+                cutout.getSafeInsetLeft(), cutout.getSafeInsetRight()};
     }
 }

@@ -25,5 +25,6 @@ void register_notch_types() {
 void unregister_notch_types() {
     if (notch) {
         memdelete(notch);
+        notch = NULL;
     }
 }

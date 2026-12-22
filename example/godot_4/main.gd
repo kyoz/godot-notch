@@ -6,11 +6,12 @@ extends Node
 @onready var top_notch: ColorRect = $CanvasLayer/TopNotch
 
 
-func _ready():
+func _ready() -> void:
 	Notch.init()
 	
-	var top = Notch.get_safe_insets().top
-	var bottom = Notch.get_safe_insets().bottom
+	var insets: Dictionary = Notch.get_safe_insets()
+	var top: int = insets.top
+	var bottom: int = insets.bottom
 
 	notch_lbl.text = "Top Notch: " + str(top)
 	bottom_safe_inset_lbl.text = "Bottom Safe Inset: " + str(bottom)

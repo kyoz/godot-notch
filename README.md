@@ -45,47 +45,108 @@ Support Godot 3 & 4.
 
 # Installation
 
-## Android
+Download the plugin from [Releases](https://github.com/kyoz/godot-notch/releases). Choose the files that match your Godot version:
 
-Download the [android plugin](https://github.com/kyoz/godot-notch/releases) (match your Godot version), extract them to `your_project/android/plugins`
+- `android-template-<godot version>.zip` for Android
+- `ios-template-<godot version>.zip` for iOS
 
-Enable `Notch` plugin in your android export preset
+Then follow the guide for your version: [Godot 4.2+](#godot-42) or [Godot 3.x, 4.0, 4.1](#godot-3x-40-41).
 
-*Note*: You must [use custom build](https://docs.godotengine.org/en/stable/tutorials/export/android_custom_build.html) for Android to use plugins.
+## Godot 4.2+
 
-## iOS
+### Android
 
-Download the [ios plugin](https://github.com/kyoz/godot-notch/releases) (match your Godot version), extract them to `ios/plugins`
+1. Extract the Android zip to the root folder of your project (where `project.godot` is).
+2. Open `Project > Project Settings > Plugins` and enable `Notch`.
+3. Open `Project > Install Android Build Template...` and install it, if you haven't yet.
+4. Open `Project > Export...`, select your Android preset and enable `Use Gradle Build`.
 
-Enable `Notch` plugin in your ios export preset
+> **Upgrading from an old version?** Remove `Notch.gdap` and `notch-release.aar` from `android/plugins` first, or the build can fail because of duplicate classes. Your code stays the same.
+
+### iOS
+
+1. Extract the iOS zip to `ios/plugins` in your project.
+2. Open `Project > Export...`, select your iOS preset and enable `Notch` in the `Plugins` section.
+
+### Autoload
+
+1. Download [Notch.gd](./autoload/godot_4/Notch.gd) and put it in your project, for example `autoload/Notch.gd`.
+2. Open `Project > Project Settings > Globals > Autoload` (or the `Autoload` tab on older versions) and add it with the name `Notch`.
+
+Your project should look like this:
+
+```
+your_project/
+├── addons/
+│   └── notch/
+│       ├── notch-release.aar
+│       ├── notch_export_plugin.gd
+│       └── plugin.cfg
+├── autoload/
+│   └── Notch.gd
+├── ios/
+│   └── plugins/
+│       └── notch/
+│           ├── notch.debug.a
+│           ├── notch.gdip
+│           └── notch.release.a
+└── project.godot
+```
+
+Now go to [Usage](#usage).
+
+## Godot 3.x, 4.0, 4.1
+
+### Android
+
+1. Install the Android build template, and enable the [custom/Gradle build](https://docs.godotengine.org/en/stable/tutorials/export/android_gradle_build.html) in your Android export preset.
+2. Extract the Android zip to `android/plugins` in your project.
+3. In your Android export preset, enable the `Notch` plugin.
+
+### iOS
+
+1. Extract the iOS zip to `ios/plugins` in your project.
+2. Enable the `Notch` plugin in your iOS export preset.
+
+### Autoload
+
+Download the autoload file for [Godot 3](./autoload/godot_3/Notch.gd) or [Godot 4](./autoload/godot_4/Notch.gd), then add it to your project's Autoload list with the name `Notch`.
 
 # Usage
 
-You will need to add an `autoload` script to use this plugin more easily.
-
-Download [autoload file](./autoload) to your game (Choose correct Godot version). Add it to your project `autoload` list.
-
-Then you can easily use it anywhere with:
+Call `init()` once, before using the others:
 
 ```gdscript
-Notch.init()
+func _ready() -> void:
+	Notch.init()
 
-Notch.get_safe_insets()
-
-# It will return { top: topSafeInset, bottom: bottomSafeInset, left: leftSafeInset, right: rightSafeInset}
+	var insets: Dictionary = Notch.get_safe_insets()
+	print(insets.top, insets.bottom, insets.left, insets.right)
 ```
 
-Why have to call `init()`. Well, if you don't want to call init, you can change `init()` to `_ready()` on the `autoload` file. But for my experience when using a lots of plugin, init all plugins on `_ready()` is not a good idea. So i let you choose whenever you init the plugin. When showing a loading scene...etc...
+Why do you have to call `init()`? From my experience when using many plugins, initializing all of them on `_ready()` is not a good idea, so you can choose when to do it (while showing a loading scene, for example). If you don't want to call it yourself, rename `init()` to `_ready()` in the autoload file.
 
-For more detail, see [examples](./example/)
+For more detail, see [examples](./example/).
 
 # API
 
 ## Methods
 
 ```gdscript
-void get_safe_insets() # Get safe inset {top, bottom, left, right}
+Dictionary get_safe_insets() # Get safe inset {top, bottom, left, right}
 ```
+
+_Note_: The values are in pixels on Android, and in points on iOS (multiply them by `DisplayServer.screen_get_scale()` on Godot 4 to get pixels).
+
+## Signals
+
+These are emitted by the plugin itself, you can connect to them with `Notch.notch` after calling `init()`.
+
+```gdscript
+signal screen_orientation_changed(orientation: String) # "Portrait", "Landscape", "Reverse Portrait" or "Reverse Landscape"
+```
+
+_Note_: It's emitted one time for each rotation. Some devices update the safe insets a moment after that, so call `get_safe_insets()` again after a short delay.
 
 # Contribute
 

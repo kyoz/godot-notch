@@ -19,6 +19,10 @@ config/icon="res://icon.png"
 
 Notch="*res://autoload/Notch.gd"
 
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/notch/plugin.cfg")
+
 [display]
 
 window/size/viewport_width=720
